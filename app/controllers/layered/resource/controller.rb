@@ -291,6 +291,9 @@ module Layered
           next unless filter[:as] == :date_range
           next unless %i[datetime timestamp timestamptz].include?(@resource.model.type_for_attribute(filter[:attribute]).type)
 
+          # The host's own ransacker for the column decides what it compares.
+          next if @resource.model._ransackers.key?(filter[:attribute].to_s)
+
           from_key, to_key = filter[:param_keys]
           from = layered_plain_date(q[from_key])
           to = layered_plain_date(q[to_key])

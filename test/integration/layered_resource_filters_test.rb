@@ -414,6 +414,16 @@ class LayeredResourceFiltersIntegrationTest < ActionDispatch::IntegrationTest
     assert_equal 3, listed_titles.size
   end
 
+  test "a date range leaves its bounds alone for a column with its own ransacker" do
+    @live.update_columns(created_at: Time.utc(2026, 7, 1, 15))
+    Post.ransacker(:created_at) { Arel.sql("DATE(posts.created_at)") }
+
+    get "/posts", params: { q: { created_at_gteq: "2026-07-01", created_at_lteq: "2026-07-01" } }
+    assert_equal ["Live post"], listed_titles
+  ensure
+    Post._ransackers.delete("created_at")
+  end
+
   test "default dates cover whole days in the request's time zone" do
     # 1 July in Auckland, as in the time zone test above.
     @draft.update_columns(created_at: Time.utc(2026, 6, 30, 11, 59))
