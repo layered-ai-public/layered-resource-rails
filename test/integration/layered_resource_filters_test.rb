@@ -378,6 +378,28 @@ class LayeredResourceFiltersIntegrationTest < ActionDispatch::IntegrationTest
     assert_equal ["Live post"], listed_titles
   end
 
+  test "an end date runs to the next midnight when the clocks go back at midnight" do
+    # Santiago repeats 23:00-23:59 on 4 April 2026, so the day ends at 04:00 UTC.
+    @live.update_columns(created_at: Time.utc(2026, 4, 5, 3, 30))
+    @archived.update_columns(created_at: Time.utc(2026, 4, 5, 4, 0))
+
+    Time.use_zone("America/Santiago") do
+      get "/posts", params: { q: { created_at_gteq: "2026-04-04", created_at_lteq: "2026-04-04" } }
+    end
+    assert_equal ["Live post"], listed_titles
+  end
+
+  test "only a datetime column's end date is widened" do
+    @live.update_columns(title: "2026-07-01 1")
+    filters = PostResource.instance_variable_get(:@filters)
+    PostResource.filters(title: { as: :date_range })
+
+    get "/posts", params: { q: { title_gteq: "2026", title_lteq: "2026-07-01" } }
+    assert_empty listed_titles.grep(/2026/)
+  ensure
+    PostResource.instance_variable_set(:@filters, filters)
+  end
+
   test "an end bound that carries a time is left exact" do
     @live.update_columns(created_at: Time.utc(2026, 7, 1, 9))
     @archived.update_columns(created_at: Time.utc(2026, 7, 1, 11))
@@ -392,13 +414,17 @@ class LayeredResourceFiltersIntegrationTest < ActionDispatch::IntegrationTest
     assert_equal 3, listed_titles.size
   end
 
-  test "a default end date includes the whole of that day" do
-    @live.update_columns(created_at: Time.utc(2026, 7, 1, 15))
+  test "default dates cover whole days in the request's time zone" do
+    # 1 July in Auckland, as in the time zone test above.
+    @draft.update_columns(created_at: Time.utc(2026, 6, 30, 11, 59))
+    @live.update_columns(created_at: Time.utc(2026, 6, 30, 12, 0))
+    @archived.update_columns(created_at: Time.utc(2026, 7, 1, 11, 59))
     filters = PostResource.instance_variable_get(:@filters)
-    PostResource.filters(created_at: { default: -> { { to: Date.new(2026, 7, 1) } } })
+    day = Date.new(2026, 7, 1)
+    PostResource.filters(created_at: { default: -> { { from: day, to: day } } })
 
-    get "/posts"
-    assert_equal ["Live post", "Draft post"], listed_titles
+    Time.use_zone("Auckland") { get "/posts" }
+    assert_equal ["Archived post", "Live post"], listed_titles
   ensure
     PostResource.instance_variable_set(:@filters, filters)
   end

@@ -23,6 +23,11 @@ class LayeredResourceStableOrderTest < ActionDispatch::IntegrationTest
     assert_equal @posts.map(&:id).reverse, paged_ids(nil)
   end
 
+  test "a sort the resource doesn't allow has no say in how ties settle" do
+    # PostResource doesn't show, search or filter by id.
+    assert_equal @posts.map(&:id).reverse, paged_ids(["comments_count desc", "id asc"])
+  end
+
   test "a sort by the primary key is not repeated" do
     assert_order '"posts"."id" ASC', sort: "id asc"
   end
@@ -30,6 +35,11 @@ class LayeredResourceStableOrderTest < ActionDispatch::IntegrationTest
   test "every column of a composite primary key settles ties" do
     assert_order '"posts"."title" ASC, "posts"."user_id" ASC, "posts"."id" ASC',
                  primary_key: %w[user_id id]
+  end
+
+  test "a primary key that needs quoting settles ties" do
+    # Not a real column here, so Rails doesn't add the table name to it.
+    assert_order '"posts"."title" ASC, "user-id" ASC', primary_key: "user-id"
   end
 
   test "a model without a primary key keeps its sort as it is" do
@@ -42,6 +52,12 @@ class LayeredResourceStableOrderTest < ActionDispatch::IntegrationTest
 
   test "a distinct scope with its own select keeps its sort as it is" do
     assert_order '"posts"."title" ASC', scope: Post.distinct.select(:title)
+    assert_order '"posts"."title" ASC', scope: Post.select("DISTINCT title")
+    assert_order '"posts"."title" ASC', scope: Post.with(recent: Post.all).distinct.select(:title)
+  end
+
+  test "a scope with its own from keeps its sort as it is" do
+    assert_order '"posts"."title" ASC', scope: Post.from(Post.select(:title), :posts)
   end
 
   private
