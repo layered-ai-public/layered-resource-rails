@@ -47,17 +47,16 @@ module Layered
 
       def index
         apply_layered_filter_defaults
-        @q = @resource.scope(self).ransack(params[:q], auth_object: @resource)
+        @q = @resource.scope(self).ransack(layered_search_params, auth_object: @resource)
         if @q.sorts.empty?
           ds = @resource.default_sort
           @q.sorts = "#{ds[:attribute]} #{ds[:direction]}"
         end
-        scope = @q.result(distinct: @resource.requires_distinct?)
 
         # Pagy rebuilds page links from the full request query; `fo` (the
         # one-shot open-this-tag's-popover param from the add-filter link)
         # must not ride along or paginating would reopen the popover.
-        @pagy, @records = pagy(scope, limit: @resource.per_page,
+        @pagy, @records = pagy(layered_index_records, limit: @resource.per_page,
                                       querify: ->(query) { query.delete("fo") })
         decorate_columns
       end
@@ -274,6 +273,41 @@ module Layered
         end
 
         params[:q] = q.merge(additions) if additions.any?
+      end
+
+      # The `q` params as the search runs them. A date range's end date means
+      # the whole of that day, but a datetime column would compare against the
+      # midnight that starts it, so a bound with no time of its own moves to the
+      # end of the day (in `Time.zone`, as Ransack reads the start date).
+      # `params` keeps the plain date for the controls, tags and links to show.
+      def layered_search_params
+        return params[:q] unless params[:q].respond_to?(:to_unsafe_h)
+
+        q = params[:q].to_unsafe_h
+        @resource.resolved_filters.select { |f| f[:as] == :date_range }.each do |filter|
+          to_key = filter[:param_keys].last
+          next unless q[to_key].to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+
+          q[to_key] = Time.zone.parse(q[to_key].to_s).end_of_day
+        rescue ArgumentError
+          next # Not a date (2026-13-45): Ransack drops the condition.
+        end
+        q
+      end
+
+      # The search's results with ties settled by primary key: rows that share
+      # a sort value have no order between them, so the database may repeat or
+      # skip some from one page to the next. The key follows the direction of
+      # the sort, so reversing a sort reverses the whole list. Grouped scopes,
+      # and distinct ones with their own select, are left alone: there the key
+      # may not be a column the database can order by.
+      def layered_index_records
+        records = @q.result(distinct: @resource.requires_distinct?)
+        return records if records.group_values.any? || (records.distinct_value && records.select_values.any?)
+
+        keys = Array(@resource.model.primary_key) - @q.sorts.map(&:name)
+        direction = @q.sorts.last&.dir == "desc" ? :desc : :asc
+        records.order(keys.index_with(direction))
       end
 
       def require_layered_fields
