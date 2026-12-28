@@ -123,6 +123,17 @@ class LayeredResourceDatetimeRangeFilterTest < ActionDispatch::IntegrationTest
     ArticleResource.instance_variable_set(:@filters, filters)
   end
 
+  test "a default with no times leaves the zone to the browser" do
+    filters = ArticleResource.instance_variable_get(:@filters)
+    ArticleResource.filters(created_at: { as: :datetime_range, default: -> { {} } })
+
+    get "/articles", params: { f: ["created_at"] }
+    assert_response :success
+    assert_match "if (true) select.value = zone", response.body
+  ensure
+    ArticleResource.instance_variable_set(:@filters, filters)
+  end
+
   private
 
   def filter(from:, to:, zone: nil)

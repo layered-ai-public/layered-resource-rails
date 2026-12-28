@@ -266,6 +266,8 @@ module Layered
           default = default.call if default.respond_to?(:call)
           if filter[:predicates]
             bounds = default.is_a?(Hash) ? default.symbolize_keys : { from: default }
+            next if bounds.values_at(:from, :to).all?(&:nil?)
+
             from_key, to_key = filter[:param_keys]
             additions[from_key] = bounds[:from] unless bounds[:from].nil?
             additions[to_key] = bounds[:to] unless bounds[:to].nil?
