@@ -111,11 +111,11 @@
 
     <%# Side by side on a phone too, where form actions would otherwise stack. %>
     <div class="l-ui-form__actions l-ui-mt-4" style="flex-direction: row">
-      <%= button_tag "Apply", name: nil, class: "l-ui-button l-ui-button--primary l-ui-button--full" %>
       <% if active %>
         <%= link_to "Clear", layered_filter_remove_path(filter),
               class: "l-ui-button l-ui-button--outline l-ui-button--full", data: frame_data %>
       <% end %>
+      <%= button_tag "Apply", name: nil, class: "l-ui-button l-ui-button--primary l-ui-button--full" %>
     </div>
   <% end %>
 <% end %>

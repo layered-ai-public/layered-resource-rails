@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file. This projec
 
 ### Changed
 
-- A filter's Apply and Clear are now buttons, side by side, rather than menu items. Filters that apply on click keep their Clear menu item
+- A filter's Clear and Apply are now buttons, side by side, rather than menu items. Filters that apply on click keep their Clear menu item
 - A range filter has space above its To label
 
 ## [0.6.1] - 2026-12-28
