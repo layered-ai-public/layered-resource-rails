@@ -72,11 +72,11 @@
       <% if filter[:as] == :datetime_range %>
         <label class="l-ui-form__group">
           Time zone
-          <span class="l-ui-select-container">
+          <div class="l-ui-select-container">
             <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
                   options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
                   id: nil, class: "l-ui-select" %>
-          </span>
+          </div>
         </label>
       <% end %>
     <% else %>

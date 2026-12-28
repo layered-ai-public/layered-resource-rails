@@ -315,6 +315,8 @@ module Layered
       # that is not always `end_of_day`, which is an hour early where the clocks
       # go back at midnight.
       def layered_range_bound(filter, value, zone, side)
+        return value if value.acts_like?(:time)
+
         case value.to_s
         when /\A\d{4}-\d{2}-\d{2}\z/
           date = value.to_date
