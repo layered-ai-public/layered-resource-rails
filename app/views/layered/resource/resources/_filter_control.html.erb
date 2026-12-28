@@ -64,21 +64,26 @@
         <%= send(field_tag, "#{scope}[#{from_key}]", from,
               { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
       </label>
-      <label class="l-ui-form__group">
-        To
-        <%= send(field_tag, "#{scope}[#{to_key}]", to,
-              { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
-      </label>
+      <%# The margin goes on a div: an inline label ignores it. %>
+      <div class="l-ui-form__group">
+        <label>
+          To
+          <%= send(field_tag, "#{scope}[#{to_key}]", to,
+                { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
+        </label>
+      </div>
       <% if filter[:as] == :datetime_range %>
         <% zone_id = "layered-filter-#{@layered_route_key}-#{filter[:attribute]}-time-zone" %>
-        <label class="l-ui-form__group">
-          Time zone
-          <div class="l-ui-select-container">
-            <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
-                  options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
-                  id: zone_id, class: "l-ui-select" %>
-          </div>
-        </label>
+        <div class="l-ui-form__group">
+          <label>
+            Time zone
+            <div class="l-ui-select-container">
+              <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
+                    options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
+                    id: zone_id, class: "l-ui-select" %>
+            </div>
+          </label>
+        </div>
         <%# Only the browser knows the person's own zone, so it offers it here,
             and starts a new filter on it. One that already has times or a zone
             keeps its own: changing the zone would change what it matches. %>
@@ -104,11 +109,13 @@
       </label>
     <% end %>
 
-    <hr class="l-ui-popover__menu-divider l-ui-mt-3">
-    <%= button_tag "Apply", name: nil, class: "l-ui-popover__menu-item" %>
-    <% if active %>
-      <%= link_to "Clear", layered_filter_remove_path(filter),
-            class: "l-ui-popover__menu-item l-ui-popover__menu-item--danger", data: frame_data %>
-    <% end %>
+    <%# Side by side on a phone too, where form actions would otherwise stack. %>
+    <div class="l-ui-form__actions l-ui-mt-4" style="flex-direction: row">
+      <%= button_tag "Apply", name: nil, class: "l-ui-button l-ui-button--primary l-ui-button--full" %>
+      <% if active %>
+        <%= link_to "Clear", layered_filter_remove_path(filter),
+              class: "l-ui-button l-ui-button--outline l-ui-button--full", data: frame_data %>
+      <% end %>
+    </div>
   <% end %>
 <% end %>
