@@ -269,6 +269,9 @@ module Layered
             from_key, to_key = filter[:param_keys]
             additions[from_key] = bounds[:from] unless bounds[:from].nil?
             additions[to_key] = bounds[:to] unless bounds[:to].nil?
+            # Named, so a link carrying the default means the same to everyone.
+            zone_key = filter[:time_zone_key]
+            additions[zone_key] = Time.zone.name if zone_key && !q.key?(zone_key)
           else
             additions[filter[:param_keys].first] = filter[:multiple] ? Array(default) : default
           end
@@ -291,8 +294,8 @@ module Layered
           # Ransack doesn't know the zone, and a host can have it raise on that.
           q.delete(filter[:time_zone_key])
           next unless %i[datetime timestamp timestamptz].include?(@resource.model.type_for_attribute(filter[:attribute]).type)
-          # The host's own ransacker for the column decides what it compares.
-          next if @resource.model._ransackers.key?(filter[:attribute].to_s)
+          # The host's own ransacker may compare days, such as `DATE(created_at)`.
+          next if filter[:as] == :date_range && @resource.model._ransackers.key?(filter[:attribute].to_s)
 
           filter[:param_keys].zip(bounds) { |key, bound| q[key] = bound if bound }
         end

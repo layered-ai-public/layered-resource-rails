@@ -42,7 +42,27 @@ class LayeredResourceDatetimeRangeFilterTest < ActionDispatch::IntegrationTest
                   text: /Created \(UTC\): 2026-07-01 10:00 – 2026-07-02 11:00/
   end
 
-  test "the zone starts as the app's, listed even when Rails doesn't list it" do
+  test "a new filter starts on the browser's zone, one in use keeps its own" do
+    get "/articles", params: { f: ["created_at"] }
+    assert_match(/if \(true\) select\.value = zone/, response.body)
+
+    filter from: "2026-07-01T10:00", to: nil
+    assert_match(/if \(false\) select\.value = zone/, response.body)
+
+    get "/articles", params: { f: ["created_at"], q: { created_at_time_zone: "Tokyo" } }
+    assert_match(/if \(false\) select\.value = zone/, response.body)
+  end
+
+  test "a column with its own ransacker is still read in the chosen zone" do
+    Post.ransacker(:created_at, type: :datetime) { Post.arel_table[:created_at] }
+
+    filter from: "2026-07-01T19:00", to: "2026-07-01T20:00", zone: "Tokyo"
+    assert_equal ["At 10"], listed_titles
+  ensure
+    Post._ransackers.delete("created_at")
+  end
+
+  test "without JavaScript the zone starts as the app's, listed even when Rails doesn't list it" do
     Time.use_zone("Europe/London") { get "/articles", params: { f: ["created_at"] } }
     assert_select "select[name='q[created_at_time_zone]'] option[selected][value='Europe/London']", count: 1
 
@@ -93,8 +113,10 @@ class LayeredResourceDatetimeRangeFilterTest < ActionDispatch::IntegrationTest
     assert_equal ["At 11"], listed_titles
     assert_select "input[name='q[created_at_gteq]'][value='2026-07-01T10:30']"
 
-    # Links carry the default as text, which has to read back as the same time.
-    get css_select("thead a").first["href"]
+    # Links carry the default as text, and its zone, so they read back as the
+    # same time whatever zone the next request is in.
+    href = css_select("thead a").first["href"]
+    Time.use_zone("Tokyo") { get href }
     assert_equal ["At 11"], listed_titles
     assert_select "input[type='datetime-local'][name='q[created_at_gteq]'][value='2026-07-01T10:30']"
   ensure

@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file. This projec
 
 ### Added
 
-- `filters created_at: { as: :datetime_range }` filters a datetime column by date and time rather than whole days. A time zone select says which zone the times are in and lets people change it, starting from `Time.zone`. Datetime columns still infer a plain date range
+- `filters created_at: { as: :datetime_range }` filters a datetime column by date and time rather than whole days. A time zone select says which zone the times are in and lets people change it, starting from their own. Datetime columns still infer a plain date range
 
 ### Fixed
 

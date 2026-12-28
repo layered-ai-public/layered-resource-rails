@@ -70,14 +70,29 @@
               { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
       </label>
       <% if filter[:as] == :datetime_range %>
+        <% zone_id = "layered-filter-#{@layered_route_key}-#{filter[:attribute]}-time-zone" %>
         <label class="l-ui-form__group">
           Time zone
           <div class="l-ui-select-container">
             <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
                   options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
-                  id: nil, class: "l-ui-select" %>
+                  id: zone_id, class: "l-ui-select" %>
           </div>
         </label>
+        <%# Only the browser knows the person's own zone, so it offers it here,
+            and starts a new filter on it. One that already has times or a zone
+            keeps its own: changing the zone would change what it matches. %>
+        <%= javascript_tag nonce: true do %>
+          (() => {
+            const select = document.getElementById("<%= j zone_id %>");
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (!select || !zone) return;
+            if (![...select.options].some((option) => option.value === zone)) {
+              select.prepend(new Option(`Your time zone (${zone})`, zone));
+            }
+            if (<%= !active && layered_filter_query_params[filter[:time_zone_key]].blank? %>) select.value = zone;
+          })();
+        <% end %>
       <% end %>
     <% else %>
       <% key = layered_filter_param_keys(filter).first %>

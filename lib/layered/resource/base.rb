@@ -193,7 +193,7 @@ module Layered
         #
         # A date or datetime column infers whole days. `as: :datetime_range`
         # picks a time too, in a time zone shown beside it that people can
-        # change (`Time.zone` until they do).
+        # change. It starts on the person's own zone, from their browser.
         def filters(*entries)
           if entries.empty?
             inherited_attribute(:@filters) || []
