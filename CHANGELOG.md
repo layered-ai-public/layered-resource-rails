@@ -2,11 +2,13 @@
 
 All notable changes to this project will be documented in this file. This project follows [Semantic Versioning](https://semver.org/).
 
-## [0.6.1] - 2026-12-28
+## [Unreleased]
 
 ### Added
 
 - `filters created_at: { as: :datetime_range }` filters a datetime column by date and time rather than whole days. A time zone select says which zone the times are in and lets people change it, starting from their own. Datetime columns still infer a plain date range
+
+## [0.6.1] - 2026-12-28
 
 ### Fixed
 
