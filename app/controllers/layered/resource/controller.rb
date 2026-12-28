@@ -47,17 +47,16 @@ module Layered
 
       def index
         apply_layered_filter_defaults
-        @q = @resource.scope(self).ransack(params[:q], auth_object: @resource)
+        @q = @resource.scope(self).ransack(layered_search_params, auth_object: @resource)
         if @q.sorts.empty?
           ds = @resource.default_sort
           @q.sorts = "#{ds[:attribute]} #{ds[:direction]}"
         end
-        scope = @q.result(distinct: @resource.requires_distinct?)
 
         # Pagy rebuilds page links from the full request query; `fo` (the
         # one-shot open-this-tag's-popover param from the add-filter link)
         # must not ride along or paginating would reopen the popover.
-        @pagy, @records = pagy(scope, limit: @resource.per_page,
+        @pagy, @records = pagy(layered_index_records, limit: @resource.per_page,
                                       querify: ->(query) { query.delete("fo") })
         decorate_columns
       end
@@ -274,6 +273,60 @@ module Layered
         end
 
         params[:q] = q.merge(additions) if additions.any?
+      end
+
+      # The `q` params as the search runs them. A date range on a datetime
+      # column covers whole days in `Time.zone`, but Ransack would compare its
+      # end date as the midnight that starts it, and read a `Date` start (from
+      # a filter's `default:`) in the system's zone. So bounds with no time of
+      # their own become times here: the start date's midnight, and just before
+      # the midnight after the end date. That is not always `end_of_day`, which
+      # is an hour early where the clocks go back at midnight. `params` keeps
+      # the plain dates for the controls, tags and links to show.
+      def layered_search_params
+        return params[:q] unless params[:q].respond_to?(:to_unsafe_h)
+
+        q = params[:q].to_unsafe_h
+        @resource.resolved_filters.each do |filter|
+          next unless filter[:as] == :date_range
+          next unless %i[datetime timestamp timestamptz].include?(@resource.model.type_for_attribute(filter[:attribute]).type)
+
+          # The host's own ransacker for the column decides what it compares.
+          next if @resource.model._ransackers.key?(filter[:attribute].to_s)
+
+          from_key, to_key = filter[:param_keys]
+          from = layered_plain_date(q[from_key])
+          to = layered_plain_date(q[to_key])
+          q[from_key] = from.in_time_zone if from
+          q[to_key] = to.next_day.in_time_zone - Rational(1, 1_000_000_000) if to
+        end
+        q
+      end
+
+      # The date a bound names when it is a date with no time, else nil.
+      def layered_plain_date(value)
+        value.to_s.to_date if value.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+      rescue Date::Error
+        nil # Not a date (2026-13-45): left for Ransack to handle.
+      end
+
+      # The search's results with ties settled by primary key: rows that share
+      # a sort value have no order between them, so the database may repeat or
+      # skip some from one page to the next. The key follows the direction of
+      # the sort, so reversing a sort reverses the whole list. Scopes with their
+      # own `group`, `from` or distinct `select` are left alone: there the key
+      # may not be a column the database can order by.
+      def layered_index_records
+        records = @q.result(distinct: @resource.requires_distinct?)
+        selects = records.select_values
+        distinct = records.distinct_value || selects.first.to_s.match?(/\A\s*DISTINCT\b/i)
+        return records if records.group_values.any? || !records.from_clause.empty? || (selects.any? && distinct)
+
+        # Ransack keeps a sort it has rejected in `sorts`, but doesn't apply it.
+        sorts = @q.sorts.select(&:valid?)
+        keys = Array(@resource.model.primary_key) - sorts.map(&:name)
+        direction = sorts.last&.dir == "desc" ? :desc : :asc
+        records.order(keys.map(&:to_sym).index_with(direction))
       end
 
       def require_layered_fields

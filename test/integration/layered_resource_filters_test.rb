@@ -124,6 +124,10 @@ class LayeredResourceFiltersIntegrationTest < ActionDispatch::IntegrationTest
     @archived.update_columns(comments_count: 9, created_at: Time.utc(2026, 12, 1))
   end
 
+  def listed_titles
+    css_select("tbody th").map { |cell| cell.text.strip }
+  end
+
   # -- filter bar markup --
 
   test "the add-filter popover lists each unpinned filter as a link adding an unset tag" do
@@ -348,6 +352,91 @@ class LayeredResourceFiltersIntegrationTest < ActionDispatch::IntegrationTest
     assert_select "tbody th", text: /Live post/
     assert_select "tbody th", text: /Draft post/, count: 0
     assert_select "tbody th", text: /Archived post/, count: 0
+  end
+
+  test "a date range on a datetime column includes the whole of its end date" do
+    @live.update_columns(created_at: Time.utc(2026, 7, 1, 23, 59, 59, 999_999))
+    @archived.update_columns(created_at: Time.utc(2026, 7, 2))
+
+    get "/posts", params: { q: { created_at_gteq: "2026-07-01", created_at_lteq: "2026-07-01" } }
+    assert_response :success
+    assert_equal ["Live post"], listed_titles
+    # The end date is widened for the query only: the control and tag keep it.
+    assert_select "input[name='q[created_at_lteq]'][value='2026-07-01']"
+    assert_select "button[aria-label='Edit Created at filter']", text: /2026-07-01 – 2026-07-01/
+  end
+
+  test "a date range starts and ends on days in the request's time zone" do
+    # 1 July in Auckland (UTC+12) is 12:00 on 30 June to 12:00 on 1 July UTC.
+    @draft.update_columns(created_at: Time.utc(2026, 6, 30, 11, 59))
+    @live.update_columns(created_at: Time.utc(2026, 7, 1, 11, 59))
+    @archived.update_columns(created_at: Time.utc(2026, 7, 1, 12, 0))
+
+    Time.use_zone("Auckland") do
+      get "/posts", params: { q: { created_at_gteq: "2026-07-01", created_at_lteq: "2026-07-01" } }
+    end
+    assert_equal ["Live post"], listed_titles
+  end
+
+  test "an end date runs to the next midnight when the clocks go back at midnight" do
+    # Santiago repeats 23:00-23:59 on 4 April 2026, so the day ends at 04:00 UTC.
+    @live.update_columns(created_at: Time.utc(2026, 4, 5, 3, 30))
+    @archived.update_columns(created_at: Time.utc(2026, 4, 5, 4, 0))
+
+    Time.use_zone("America/Santiago") do
+      get "/posts", params: { q: { created_at_gteq: "2026-04-04", created_at_lteq: "2026-04-04" } }
+    end
+    assert_equal ["Live post"], listed_titles
+  end
+
+  test "only a datetime column's end date is widened" do
+    @live.update_columns(title: "2026-07-01 1")
+    filters = PostResource.instance_variable_get(:@filters)
+    PostResource.filters(title: { as: :date_range })
+
+    get "/posts", params: { q: { title_gteq: "2026", title_lteq: "2026-07-01" } }
+    assert_empty listed_titles.grep(/2026/)
+  ensure
+    PostResource.instance_variable_set(:@filters, filters)
+  end
+
+  test "an end bound that carries a time is left exact" do
+    @live.update_columns(created_at: Time.utc(2026, 7, 1, 9))
+    @archived.update_columns(created_at: Time.utc(2026, 7, 1, 11))
+
+    get "/posts", params: { q: { created_at_gteq: "2026-07-01", created_at_lteq: "2026-07-01 10:00" } }
+    assert_equal ["Live post"], listed_titles
+  end
+
+  test "an end bound that is not a real date is ignored" do
+    get "/posts", params: { q: { created_at_lteq: "2026-13-45" } }
+    assert_response :success
+    assert_equal 3, listed_titles.size
+  end
+
+  test "a date range leaves its bounds alone for a column with its own ransacker" do
+    @live.update_columns(created_at: Time.utc(2026, 7, 1, 15))
+    Post.ransacker(:created_at) { Arel.sql("DATE(posts.created_at)") }
+
+    get "/posts", params: { q: { created_at_gteq: "2026-07-01", created_at_lteq: "2026-07-01" } }
+    assert_equal ["Live post"], listed_titles
+  ensure
+    Post._ransackers.delete("created_at")
+  end
+
+  test "default dates cover whole days in the request's time zone" do
+    # 1 July in Auckland, as in the time zone test above.
+    @draft.update_columns(created_at: Time.utc(2026, 6, 30, 11, 59))
+    @live.update_columns(created_at: Time.utc(2026, 6, 30, 12, 0))
+    @archived.update_columns(created_at: Time.utc(2026, 7, 1, 11, 59))
+    filters = PostResource.instance_variable_get(:@filters)
+    day = Date.new(2026, 7, 1)
+    PostResource.filters(created_at: { default: -> { { from: day, to: day } } })
+
+    Time.use_zone("Auckland") { get "/posts" }
+    assert_equal ["Archived post", "Live post"], listed_titles
+  ensure
+    PostResource.instance_variable_set(:@filters, filters)
   end
 
   test "filters by a number range" do

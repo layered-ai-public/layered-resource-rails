@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A date range filter on a datetime column now includes the whole of its end date. The end date was compared as the midnight that starts it, so "to 1 July" left out everything that happened on 1 July. Days start and end in `Time.zone`, including a start date given as a `Date` in a `default:`, which was read in the server's own zone. This applies to any date-only end bound, including a `default:` and a `q[<attribute>_lteq]=2026-07-01` link, so an app that passed the day after to make up for it should now pass the day itself. An end bound with a time (`2026-07-01 10:00`) is still exact, and `date` columns are unaffected
+- Index rows that share a sort value no longer repeat or go missing between pages. Ties are settled by primary key, in the direction of the sort, so tied rows may appear in a different order than before. A model without a primary key, and a scope with its own `group`, `from` or distinct `select`, keep their sort as it was
+
 ## [0.6.0] - 2026-11-11
 
 ### Added
