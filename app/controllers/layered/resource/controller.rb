@@ -319,7 +319,8 @@ module Layered
         when /\A\d{4}-\d{2}-\d{2}\z/
           date = value.to_date
           side == :from ? date.in_time_zone(zone) : date.next_day.in_time_zone(zone) - Rational(1, 1_000_000_000)
-        when /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(?:\.\d+)?)?\z/
+        when /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(?:\.\d+)?)?(?: ?(?:UTC|Z|[+-]\d{2}:?\d{2}))?\z/
+          # An offset is how a `default:` time reads once a link has carried it.
           seconds = $1
           return value unless filter[:as] == :datetime_range
 

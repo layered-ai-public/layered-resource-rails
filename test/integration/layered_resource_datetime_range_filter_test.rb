@@ -92,6 +92,11 @@ class LayeredResourceDatetimeRangeFilterTest < ActionDispatch::IntegrationTest
     get "/articles"
     assert_equal ["At 11"], listed_titles
     assert_select "input[name='q[created_at_gteq]'][value='2026-07-01T10:30']"
+
+    # Links carry the default as text, which has to read back as the same time.
+    get css_select("thead a").first["href"]
+    assert_equal ["At 11"], listed_titles
+    assert_select "input[type='datetime-local'][name='q[created_at_gteq]'][value='2026-07-01T10:30']"
   ensure
     ArticleResource.instance_variable_set(:@filters, filters)
   end

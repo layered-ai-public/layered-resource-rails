@@ -214,8 +214,7 @@ module Layered
       # writes explicit blanks instead of dropping its keys: an absent key
       # would just re-apply the default on the next request.
       def layered_filter_remove_path(filter)
-        q = layered_filter_query_params
-        q = q.except(filter[:time_zone_key])
+        q = layered_filter_query_params.except(filter[:time_zone_key])
         if filter[:default].nil?
           q = q.except(*layered_filter_param_keys(filter))
         else
