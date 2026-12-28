@@ -54,39 +54,31 @@
           <span class="l-ui-checkbox-container__label"><%= label %></span>
         </label>
       <% end %>
-    <% elsif [:date_range, :range].include?(filter[:as]) %>
-      <% from_key, to_key = layered_filter_param_keys(filter) %>
-      <% field_tag = filter[:as] == :date_range ? :date_field_tag : :number_field_tag %>
-      <% field_options = filter[:as] == :range ? { step: "any" } : {} %>
-      <label>
-        From
-        <%= send(field_tag, "#{scope}[#{from_key}]", layered_filter_query_params[from_key],
-              { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
-      </label>
-      <label class="l-ui-form__group">
-        To
-        <%= send(field_tag, "#{scope}[#{to_key}]", layered_filter_query_params[to_key],
-              { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
-      </label>
-    <% elsif filter[:as] == :datetime_range %>
+    <% elsif [:date_range, :datetime_range, :range].include?(filter[:as]) %>
       <% from_key, to_key = layered_filter_param_keys(filter)
-         from, to = layered_filter_datetime_values(filter) %>
+         from, to = filter[:as] == :datetime_range ? layered_filter_datetime_values(filter) : layered_filter_query_params.values_at(from_key, to_key)
+         field_tag = { date_range: :date_field_tag, datetime_range: :datetime_field_tag, range: :number_field_tag }[filter[:as]]
+         field_options = filter[:as] == :range ? { step: "any" } : {} %>
       <label>
         From
-        <%= datetime_field_tag "#{scope}[#{from_key}]", from, id: nil, class: "l-ui-form__field" %>
+        <%= send(field_tag, "#{scope}[#{from_key}]", from,
+              { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
       </label>
       <label class="l-ui-form__group">
         To
-        <%= datetime_field_tag "#{scope}[#{to_key}]", to, id: nil, class: "l-ui-form__field" %>
+        <%= send(field_tag, "#{scope}[#{to_key}]", to,
+              { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
       </label>
-      <label class="l-ui-form__group">
-        Time zone
-        <div class="l-ui-select-container">
-          <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
-                options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
-                id: nil, class: "l-ui-select" %>
-        </div>
-      </label>
+      <% if filter[:as] == :datetime_range %>
+        <label class="l-ui-form__group">
+          Time zone
+          <span class="l-ui-select-container">
+            <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
+                  options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
+                  id: nil, class: "l-ui-select" %>
+          </span>
+        </label>
+      <% end %>
     <% else %>
       <% key = layered_filter_param_keys(filter).first %>
       <label>

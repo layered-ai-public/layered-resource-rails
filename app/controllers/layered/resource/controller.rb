@@ -287,8 +287,8 @@ module Layered
         @resource.resolved_filters.each do |filter|
           next unless %i[date_range datetime_range].include?(filter[:as])
 
+          bounds = layered_range_bounds(filter, q) # Reads the zone, so comes before the delete.
           # Ransack doesn't know the zone, and a host can have it raise on that.
-          bounds = layered_range_bounds(filter, q)
           q.delete(filter[:time_zone_key])
           next unless %i[datetime timestamp timestamptz].include?(@resource.model.type_for_attribute(filter[:attribute]).type)
           # The host's own ransacker for the column decides what it compares.
@@ -319,11 +319,12 @@ module Layered
         when /\A\d{4}-\d{2}-\d{2}\z/
           date = value.to_date
           side == :from ? date.in_time_zone(zone) : date.next_day.in_time_zone(zone) - Rational(1, 1_000_000_000)
-        when /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?\z/
+        when /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(?:\.\d+)?)?\z/
+          seconds = $1
           return value unless filter[:as] == :datetime_range
 
           time = zone.parse(value)
-          side == :to && $1.nil? ? time + 1.minute - Rational(1, 1_000_000_000) : time
+          side == :to && seconds.nil? ? time + 1.minute - Rational(1, 1_000_000_000) : time
         else
           value
         end
