@@ -190,6 +190,10 @@ module Layered
         # the user types, instead of rendering a collection up front),
         # `min_chars:`, and `text:`. A `url:` filter is always a combobox:
         # there is no collection to render or count.
+        #
+        # A date or datetime column infers whole days. `as: :datetime_range`
+        # picks a time too, in a time zone shown beside it that people can
+        # change (`Time.zone` until they do).
         def filters(*entries)
           if entries.empty?
             inherited_attribute(:@filters) || []
@@ -564,6 +568,7 @@ module Layered
           predicates = descriptor[:predicates] ? descriptor[:predicates].values : [descriptor[:predicate]]
           descriptor.merge(
             param_keys: predicates.map { |p| "#{descriptor[:ransack_attribute]}_#{p}" },
+            time_zone_key: ("#{descriptor[:ransack_attribute]}_time_zone" if descriptor[:as] == :datetime_range),
             pinned: opts.fetch(:pinned, false),
             default: opts[:default],
             # Whether the control was named rather than inferred. A declared
@@ -611,7 +616,7 @@ module Layered
           when *SELECT_FILTER_CONTROLS then base.merge(predicate: multiple ? :in : :eq)
           when :boolean then base.merge(predicate: :eq)
           when :string  then base.merge(predicate: :cont)
-          when :date_range, :range then base.merge(predicates: { from: :gteq, to: :lteq })
+          when :date_range, :datetime_range, :range then base.merge(predicates: { from: :gteq, to: :lteq })
           else base.merge(predicate: :eq)
           end
         end

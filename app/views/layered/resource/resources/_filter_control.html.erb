@@ -68,6 +68,25 @@
         <%= send(field_tag, "#{scope}[#{to_key}]", layered_filter_query_params[to_key],
               { id: nil, class: "l-ui-form__field" }.merge(field_options)) %>
       </label>
+    <% elsif filter[:as] == :datetime_range %>
+      <% from_key, to_key = layered_filter_param_keys(filter)
+         from, to = layered_filter_datetime_values(filter) %>
+      <label>
+        From
+        <%= datetime_field_tag "#{scope}[#{from_key}]", from, id: nil, class: "l-ui-form__field" %>
+      </label>
+      <label class="l-ui-form__group">
+        To
+        <%= datetime_field_tag "#{scope}[#{to_key}]", to, id: nil, class: "l-ui-form__field" %>
+      </label>
+      <label class="l-ui-form__group">
+        Time zone
+        <div class="l-ui-select-container">
+          <%= select_tag "#{scope}[#{filter[:time_zone_key]}]",
+                options_for_select(layered_filter_time_zone_options(filter), layered_filter_current_time_zone(filter).name),
+                id: nil, class: "l-ui-select" %>
+        </div>
+      </label>
     <% else %>
       <% key = layered_filter_param_keys(filter).first %>
       <label>

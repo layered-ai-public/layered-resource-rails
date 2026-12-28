@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. This projec
 
 ## [0.6.1] - 2026-12-28
 
+### Added
+
+- `filters created_at: { as: :datetime_range }` filters a datetime column by date and time rather than whole days. A time zone select says which zone the times are in and lets people change it, starting from `Time.zone`. Datetime columns still infer a plain date range
+
 ### Fixed
 
 - A date range filter on a datetime column now includes the whole of its end date. The end date was compared as the midnight that starts it, so "to 1 July" left out everything that happened on 1 July. Days start and end in `Time.zone`, including a start date given as a `Date` in a `default:`, which was read in the server's own zone. This applies to any date-only end bound, including a `default:` and a `q[<attribute>_lteq]=2026-07-01` link, so an app that passed the day after to make up for it should now pass the day itself. An end bound with a time (`2026-07-01 10:00`) is still exact, and `date` columns are unaffected
