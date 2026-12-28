@@ -6,7 +6,8 @@ module Layered
     # own keys. Select-type controls apply instantly via links; range and
     # multi-select controls are small GET forms whose hidden fields round-trip
     # every *other* `q` param (search term, sort, other filters) so nothing is
-    # lost across submits — no JavaScript involved.
+    # lost across submits. None of that needs JavaScript; only starting a
+    # `:datetime_range` on the person's own time zone does.
     #
     # Picking a filter from the "Add filter" menu doesn't set a value — it
     # adds the filter as an *unset* tag whose popover holds the controls.
@@ -179,6 +180,27 @@ module Layered
         Array(current).map(&:to_s).include?(value.to_s)
       end
 
+      # A `:datetime_range` filter's [from, to] as its date and time inputs hold
+      # them: wall-clock time, to the minute, in the zone being searched.
+      def layered_filter_datetime_values(filter)
+        zone = layered_filter_current_time_zone(filter)
+        layered_range_bounds(filter, layered_filter_query_params).map do |bound|
+          bound.in_time_zone(zone).strftime("%Y-%m-%dT%H:%M") if bound.acts_like?(:time)
+        end
+      end
+
+      def layered_filter_current_time_zone(filter)
+        layered_filter_time_zone(filter, layered_filter_query_params)
+      end
+
+      # [label, name] options for the zone select. An app's own zone may not be
+      # one Rails lists (it can be a bare identifier such as "Europe/London"),
+      # so the current one and the app's are added when missing.
+      def layered_filter_time_zone_options(filter)
+        zones = [Time.zone, layered_filter_current_time_zone(filter), *ActiveSupport::TimeZone.all]
+        zones.uniq(&:name).sort.map { |zone| [zone.to_s, zone.name] }
+      end
+
       # URL applying `value` for a single-select/boolean filter, keeping every
       # other `q` param and dropping pagination. The filter's `f[]` entry is
       # kept — it holds the tag's position in the row.
@@ -193,7 +215,7 @@ module Layered
       # writes explicit blanks instead of dropping its keys: an absent key
       # would just re-apply the default on the next request.
       def layered_filter_remove_path(filter)
-        q = layered_filter_query_params
+        q = layered_filter_query_params.except(filter[:time_zone_key])
         if filter[:default].nil?
           q = q.except(*layered_filter_param_keys(filter))
         else
@@ -203,9 +225,12 @@ module Layered
       end
 
       # Tag text, e.g. "Status: Published", "User: Alice, Bob",
-      # "Created at: 2026-01-01 – 2026-06-30", "Comments count: ≥ 5".
+      # "Created at: 2026-01-01 – 2026-06-30", "Comments count: ≥ 5",
+      # "Created at (Tokyo): 2026-01-01 09:00 – 17:00". The zone comes first
+      # because a narrow screen cuts off the end of a long tag.
       def layered_filter_tag_text(filter)
-        "#{layered_filter_label(filter)}: #{layered_filter_tag_value(filter)}"
+        zone = " (#{layered_filter_current_time_zone(filter).name})" if filter[:as] == :datetime_range
+        "#{layered_filter_label(filter)}#{zone}: #{layered_filter_tag_value(filter)}"
       end
 
       # Hidden inputs carrying every same-scope `q` param except the given
@@ -214,7 +239,7 @@ module Layered
       # so a form's GET submit preserves the search term, sort, the other
       # filters, and the tag row's order.
       def layered_filter_hidden_fields(filter = nil, except: [])
-        skip = (filter ? layered_filter_param_keys(filter) : []) + Array(except).map(&:to_s)
+        skip = (filter ? [*layered_filter_param_keys(filter), filter[:time_zone_key]] : []) + Array(except).map(&:to_s)
         scope = layered_filter_scope
 
         fields = layered_filter_query_params.flat_map do |key, value|
@@ -269,18 +294,23 @@ module Layered
         when :select, :combobox, :boolean
           layered_filter_selected_options(filter).map(&:first).join(", ")
         when :date_range, :range
-          from_key, to_key = layered_filter_param_keys(filter)
-          from = layered_filter_query_params[from_key]
-          to = layered_filter_query_params[to_key]
-          if from.present? && to.present?
-            "#{from} – #{to}"
-          elsif from.present?
-            "≥ #{from}"
-          else
-            "≤ #{to}"
-          end
+          layered_filter_range_text(*layered_filter_query_params.values_at(*layered_filter_param_keys(filter)))
+        when :datetime_range
+          from, to = layered_filter_datetime_values(filter).map { |value| value&.tr("T", " ") }
+          to = to.split.last if from && to && from.split.first == to.split.first
+          layered_filter_range_text(from, to)
         else
           layered_filter_query_params[layered_filter_param_keys(filter).first]
+        end
+      end
+
+      def layered_filter_range_text(from, to)
+        if from.present? && to.present?
+          "#{from} – #{to}"
+        elsif from.present?
+          "≥ #{from}"
+        else
+          "≤ #{to}"
         end
       end
 

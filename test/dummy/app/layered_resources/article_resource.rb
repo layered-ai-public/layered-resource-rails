@@ -18,6 +18,9 @@ class ArticleResource < Layered::Resource::Base
 
   search_fields [:title]
 
+  # Date and time, in a time zone people can change, rather than whole days.
+  filters created_at: { as: :datetime_range, label: "Created" }
+
   default_sort attribute: :created_at, direction: :desc
 
   fields [

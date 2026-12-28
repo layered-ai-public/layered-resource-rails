@@ -499,7 +499,7 @@ A counter-cache column reads straight off the parent row, so the index renders i
 
 Where `search_fields` gives a single free-text box, `filters` adds structured controls for narrowing the index by specific attributes. The UI follows the "add filter" pattern: an **Add filter** button opens a popover listing the declared filters; picking one adds it as a **tag** with its controls popover already open, ready to take a value; pressing the tag's label reopens the popover, and its ✕ removes it. Booleans and short single-choice selects apply instantly on click; multi-selects, comboboxes, ranges, and text filters have an Apply button.
 
-Under the hood every filter is a Ransack predicate in the query string, so filters compose with search, sort, and pagination — all coexist in the URL and survive each other's submits (the search form and each filter form round-trip the other params as hidden fields). The filter controls themselves are plain links and forms, with no JavaScript involved; only the search box's type-to-search is scripted. The lightweight `f[]` param records which tags were added and in what order — new tags join the end of the row (after any pinned ones) and stay put when set; a tag's ✕ removes its entry.
+Under the hood every filter is a Ransack predicate in the query string, so filters compose with search, sort, and pagination — all coexist in the URL and survive each other's submits (the search form and each filter form round-trip the other params as hidden fields). The filter controls themselves are plain links and forms that work without JavaScript; only the search box's type-to-search and a [date and time range](#date-and-time-ranges)'s starting time zone are scripted. The lightweight `f[]` param records which tags were added and in what order — new tags join the end of the row (after any pinned ones) and stay put when set; a tag's ✕ removes its entry.
 
 Declare `filters` with a list of attributes. The control and predicate are inferred from each column:
 
@@ -524,7 +524,7 @@ end
 | `belongs_to` | multi-select of associated records | `<foreign_key>_in` (or `_eq`) |
 | `string` / `text` | text "contains" (multi-select if a `collection:` is given) | `_cont` (or `_in` / `_eq`) |
 
-A date range includes the whole of its end date. On a `datetime` column, days start and end in `Time.zone`.
+A date range includes the whole of its end date. On a `datetime` column, days start and end in `Time.zone`. To pick times as well as dates, see [Date and time ranges](#date-and-time-ranges).
 
 Select-type filters default to **multi-select**: filtering via the `_in` predicate. Pass `multiple: false` for a single-choice select via `_eq`.
 
@@ -552,6 +552,20 @@ Declaring `as:` pins the control and opts out of the switch entirely — `as: :s
 filters status: { as: :combobox },   # always the type-ahead
         user:   { as: :select }      # always the checkbox list
 ```
+
+### Date and time ranges
+
+A `datetime` column gets a range of whole days. Where days are too coarse, `as: :datetime_range` picks a date and time each way:
+
+```ruby
+filters created_at: { as: :datetime_range }
+```
+
+A **Time zone** select under the two times says which zone they are in, and the filter's tag repeats it. It starts on the person's own zone, and they can pick another: the times stay as typed and are read in the new zone. The choice lives in the URL with the filter (`q[created_at_time_zone]=Tokyo`), so a shared link searches the same moments for everyone. It applies to this filter only: the table's own times stay in `Time.zone`.
+
+The end time includes the whole of its minute, and a date with no time covers the whole day.
+
+The person's own zone comes from their browser, through a small inline script that carries your content security policy's nonce. Without it - the script is blocked, or JavaScript is off - the select starts on `Time.zone`. A `default:` range is in `Time.zone` too, and so is a link with times but no zone.
 
 ### Remote filter options
 
@@ -597,7 +611,7 @@ filters :created_at,
 
 Recognised keys:
 
-- `as:` — force a control type (`:select`, `:combobox`, `:boolean`, `:string`, `:range`, `:date_range`). Naming `:select` or `:combobox` also pins the control against the [option-count switch](#long-option-lists).
+- `as:` — force a control type (`:select`, `:combobox`, `:boolean`, `:string`, `:range`, `:date_range`, `:datetime_range`). Naming `:select` or `:combobox` also pins the control against the [option-count switch](#long-option-lists).
 - `collection:` — options for a select: an array of values, an array of `[label, value]` pairs, or a callable resolved per request (returning either form, or records). A `collection:` on a plain string column promotes it to a select.
 - `multiple:` — `true` (the default for select-type filters) filters via the `_in` predicate; `false` gives a single-choice `_eq`.
 - `url:`, `min_chars:`, `text:` — [remote options](#remote-filter-options), fetched from an endpoint as the user types.

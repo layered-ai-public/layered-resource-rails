@@ -43,6 +43,8 @@ module Layered
         helper_method :layered_breadcrumbs
         helper_method :resource_can?
         helper_method :layered_record_label
+        helper_method :layered_range_bounds
+        helper_method :layered_filter_time_zone
       end
 
       def index
@@ -264,9 +266,14 @@ module Layered
           default = default.call if default.respond_to?(:call)
           if filter[:predicates]
             bounds = default.is_a?(Hash) ? default.symbolize_keys : { from: default }
+            next if bounds.values_at(:from, :to).all?(&:nil?)
+
             from_key, to_key = filter[:param_keys]
             additions[from_key] = bounds[:from] unless bounds[:from].nil?
             additions[to_key] = bounds[:to] unless bounds[:to].nil?
+            # Named, so a link carrying the default means the same to everyone.
+            zone_key = filter[:time_zone_key]
+            additions[zone_key] = Time.zone.name if zone_key && !q.key?(zone_key)
           else
             additions[filter[:param_keys].first] = filter[:multiple] ? Array(default) : default
           end
@@ -275,39 +282,69 @@ module Layered
         params[:q] = q.merge(additions) if additions.any?
       end
 
-      # The `q` params as the search runs them. A date range on a datetime
-      # column covers whole days in `Time.zone`, but Ransack would compare its
-      # end date as the midnight that starts it, and read a `Date` start (from
-      # a filter's `default:`) in the system's zone. So bounds with no time of
-      # their own become times here: the start date's midnight, and just before
-      # the midnight after the end date. That is not always `end_of_day`, which
-      # is an hour early where the clocks go back at midnight. `params` keeps
-      # the plain dates for the controls, tags and links to show.
+      # The `q` params as the search runs them, with each date or time range on
+      # a datetime column turned into the times it covers. `params` keeps the
+      # plain values for the controls, tags and links to show.
       def layered_search_params
         return params[:q] unless params[:q].respond_to?(:to_unsafe_h)
 
         q = params[:q].to_unsafe_h
         @resource.resolved_filters.each do |filter|
-          next unless filter[:as] == :date_range
+          next unless %i[date_range datetime_range].include?(filter[:as])
+
+          bounds = layered_range_bounds(filter, q) # Reads the zone, so comes before the delete.
+          # Ransack doesn't know the zone, and a host can have it raise on that.
+          q.delete(filter[:time_zone_key])
           next unless %i[datetime timestamp timestamptz].include?(@resource.model.type_for_attribute(filter[:attribute]).type)
+          # The host's own ransacker may compare days, such as `DATE(created_at)`.
+          next if filter[:as] == :date_range && @resource.model._ransackers.key?(filter[:attribute].to_s)
 
-          # The host's own ransacker for the column decides what it compares.
-          next if @resource.model._ransackers.key?(filter[:attribute].to_s)
-
-          from_key, to_key = filter[:param_keys]
-          from = layered_plain_date(q[from_key])
-          to = layered_plain_date(q[to_key])
-          q[from_key] = from.in_time_zone if from
-          q[to_key] = to.next_day.in_time_zone - Rational(1, 1_000_000_000) if to
+          filter[:param_keys].zip(bounds) { |key, bound| q[key] = bound if bound }
         end
         q
       end
 
-      # The date a bound names when it is a date with no time, else nil.
-      def layered_plain_date(value)
-        value.to_s.to_date if value.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/)
-      rescue Date::Error
-        nil # Not a date (2026-13-45): left for Ransack to handle.
+      # The [from, to] a range filter covers, read from `q`: whole days in
+      # `Time.zone`, or for a `:datetime_range` whole minutes in the zone picked
+      # beside it. Left alone, Ransack would compare an end date as the midnight
+      # that starts it, and read a `Date` start (from a filter's `default:`) in
+      # the system's zone. A bound that is blank, unreadable or already exact
+      # comes back as it is.
+      def layered_range_bounds(filter, q)
+        zone = layered_filter_time_zone(filter, q)
+        from, to = q.values_at(*filter[:param_keys])
+        [layered_range_bound(filter, from, zone, :from), layered_range_bound(filter, to, zone, :to)]
+      end
+
+      # An end bound stops just short of the next midnight or minute. For a day
+      # that is not always `end_of_day`, which is an hour early where the clocks
+      # go back at midnight.
+      def layered_range_bound(filter, value, zone, side)
+        return value if value.acts_like?(:time)
+
+        case value.to_s
+        when /\A\d{4}-\d{2}-\d{2}\z/
+          date = value.to_date
+          side == :from ? date.in_time_zone(zone) : date.next_day.in_time_zone(zone) - Rational(1, 1_000_000_000)
+        when /\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(?:\.\d+)?)?(?: ?(?:UTC|Z|[+-]\d{2}:?\d{2}))?\z/
+          # An offset is how a `default:` time reads once a link has carried it.
+          seconds = $1
+          return value unless filter[:as] == :datetime_range
+
+          time = zone.parse(value)
+          side == :to && seconds.nil? ? time + 1.minute - Rational(1, 1_000_000_000) : time
+        else
+          value
+        end
+      rescue ArgumentError
+        value # Not a date (2026-13-45): left for Ransack to handle.
+      end
+
+      # The zone a filter's times are in: the one picked in a `:datetime_range`,
+      # else the app's. An unknown name in the URL falls back to the app's too.
+      def layered_filter_time_zone(filter, q)
+        name = q[filter[:time_zone_key]] if filter[:time_zone_key]
+        (ActiveSupport::TimeZone[name] if name.is_a?(String) && name.present?) || Time.zone
       end
 
       # The search's results with ties settled by primary key: rows that share
