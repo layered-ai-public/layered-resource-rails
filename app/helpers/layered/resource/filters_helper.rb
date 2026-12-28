@@ -6,7 +6,8 @@ module Layered
     # own keys. Select-type controls apply instantly via links; range and
     # multi-select controls are small GET forms whose hidden fields round-trip
     # every *other* `q` param (search term, sort, other filters) so nothing is
-    # lost across submits — no JavaScript involved.
+    # lost across submits. None of that needs JavaScript; only starting a
+    # `:datetime_range` on the person's own time zone does.
     #
     # Picking a filter from the "Add filter" menu doesn't set a value — it
     # adds the filter as an *unset* tag whose popover holds the controls.

@@ -90,7 +90,8 @@
             if (![...select.options].some((option) => option.value === zone)) {
               select.prepend(new Option(`Your time zone (${zone})`, zone));
             }
-            if (<%= !active && layered_filter_query_params[filter[:time_zone_key]].blank? %>) select.value = zone;
+            const startOnBrowserZone = <%= !active && layered_filter_query_params[filter[:time_zone_key]].blank? %>;
+            if (startOnBrowserZone) select.value = zone;
           })();
         <% end %>
       <% end %>

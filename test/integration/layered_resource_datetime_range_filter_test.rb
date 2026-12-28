@@ -44,13 +44,13 @@ class LayeredResourceDatetimeRangeFilterTest < ActionDispatch::IntegrationTest
 
   test "a new filter starts on the browser's zone, one in use keeps its own" do
     get "/articles", params: { f: ["created_at"] }
-    assert_match(/if \(true\) select\.value = zone/, response.body)
+    assert_match(/startOnBrowserZone = true;/, response.body)
 
     filter from: "2026-07-01T10:00", to: nil
-    assert_match(/if \(false\) select\.value = zone/, response.body)
+    assert_match(/startOnBrowserZone = false;/, response.body)
 
     get "/articles", params: { f: ["created_at"], q: { created_at_time_zone: "Tokyo" } }
-    assert_match(/if \(false\) select\.value = zone/, response.body)
+    assert_match(/startOnBrowserZone = false;/, response.body)
   end
 
   test "a column with its own ransacker is still read in the chosen zone" do
@@ -129,7 +129,7 @@ class LayeredResourceDatetimeRangeFilterTest < ActionDispatch::IntegrationTest
 
     get "/articles", params: { f: ["created_at"] }
     assert_response :success
-    assert_match "if (true) select.value = zone", response.body
+    assert_match "startOnBrowserZone = true;", response.body
   ensure
     ArticleResource.instance_variable_set(:@filters, filters)
   end
