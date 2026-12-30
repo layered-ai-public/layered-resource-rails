@@ -2,16 +2,17 @@
 
 All notable changes to this project will be documented in this file. This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-30
 
 ### Added
 
-- `filters created_at: { as: :datetime_range }` filters a datetime column by date and time rather than whole days. A time zone select says which zone the times are in and lets people change it, starting from their own. Datetime columns still infer a plain date range
+- `filters created_at: { as: :datetime_range }` filters a datetime column by date and time rather than whole days. A time zone select says which zone the times are in and lets people change it, starting from their own. Datetime columns still infer a plain date range. If your app has its own copy of `_filter_control.html.erb`, update it from the gem before using this filter
 
 ### Changed
 
 - A filter's Clear and Apply are now buttons, side by side, rather than menu items. Filters that apply on click keep their Clear menu item
 - A range filter has space above its To label
+- The README describes the styling as having accessible defaults
 
 ## [0.6.1] - 2026-12-28
 
